@@ -1,0 +1,187 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Streaming Chat</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f2f4f8;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        h2 {
+            color: #2563eb;
+        }
+
+        input {
+            width: 75%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 12px 18px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        #output {
+            margin-top: 20px;
+            padding: 15px;
+            min-height: 150px;
+            background: #f8fafc;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        #status {
+            color: #16a34a;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>AI Streaming Chat</h2>
+
+    <p>Enter your question:</p>
+
+    <input
+        type="text"
+        id="message"
+        value="Explain Artificial Intelligence"
+    >
+
+    <button onclick="startStreaming()">Send</button>
+
+    <div id="status">Ready</div>
+
+    <div id="output"></div>
+
+</div>
+
+<script>
+
+async function startStreaming() {
+
+    const message = document.getElementById("message").value;
+    const output = document.getElementById("output");
+    const status = document.getElementById("status");
+
+    output.textContent = "";
+    status.textContent = "Streaming started...";
+
+    try {
+
+        const response = await fetch("/chat/stream", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                message: message
+            })
+
+        });
+
+        if (!response.ok) {
+            throw new Error("Server error: " + response.status);
+        }
+
+        const reader = response.body.getReader();
+
+        const decoder = new TextDecoder();
+
+        let buffer = "";
+
+        let completed = false;
+
+        while (true) {
+
+            const { value, done } = await reader.read();
+
+            if (done) {
+                break;
+            }
+
+            buffer += decoder.decode(value, { stream: true });
+
+            const events = buffer.split("\n\n");
+
+            buffer = events.pop();
+
+            for (const event of events) {
+
+                const lines = event.split("\n");
+
+                for (const line of lines) {
+
+                    if (line.startsWith("data: ")) {
+
+                        const text = line.substring(6);
+
+                        if (text === "[DONE]") {
+
+                            completed = true;
+                            status.textContent = "Streaming completed!";
+                            break;
+
+                        }
+
+                        output.textContent += text + " ";
+
+                    }
+
+                }
+
+                if (completed) {
+                    break;
+                }
+
+            }
+
+            if (completed) {
+                await reader.cancel();
+                break;
+            }
+
+        }
+
+        if (!completed) {
+            status.textContent = "Stream ended.";
+        }
+
+    } catch (error) {
+
+        status.textContent = "Error: " + error.message;
+
+    }
+
+}
+
+</script>
+
+</body>
+</html>
